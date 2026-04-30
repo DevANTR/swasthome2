@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: theme(colors.canvas.DEFAULT);
+  color: theme(colors.ink.DEFAULT);
+  font-family: var(--font-grotesk), system-ui, sans-serif;
+  letter-spacing: 0.005em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  border-color: theme(colors.line.DEFAULT);
+}
+
+::selection {
+  background: theme(colors.accent.soft);
+  color: theme(colors.ink.DEFAULT);
+}
+
+/* Inputs share a calm baseline */
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 1px solid theme(colors.accent.DEFAULT);
+  outline-offset: 1px;
+}

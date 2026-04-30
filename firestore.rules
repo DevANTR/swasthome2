@@ -1,0 +1,100 @@
+rules_version = '2';
+
+// Swasthomeo Firestore security rules.
+//
+// Role values are opaque tokens — see types/roles.ts. The string literals
+// below MUST stay in sync with that file. The seeded Super Admin email is
+// also baked in here so it cannot be deleted or have its role/email changed
+// even if a Cloud Function bug were to allow it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function role() {
+      return get(/databases/$(database)/documents/accounts/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin()  { return role() == 'swh_steward_5x'; }
+    function isDoctor() { return role() == 'swh_clinician_3p'; }
+    function isUser()   { return role() == 'swh_kin_9z'; }
+
+    function isSuperAdminDoc(data) {
+      return data.email == 'admin@swasthomeo.com';
+    }
+
+    // ---------- accounts ----------
+    match /accounts/{uid} {
+      allow read: if request.auth != null
+        && (request.auth.uid == uid || isAdmin() || isDoctor());
+
+      // Admin can create / replace any account (typically via Cloud Function).
+      allow create: if isAdmin();
+
+      // The Super Admin's email and role are immutable.
+      allow update: if isAdmin()
+        && (
+          !isSuperAdminDoc(resource.data)
+          || (
+            request.resource.data.email == resource.data.email
+            && request.resource.data.role == resource.data.role
+          )
+        );
+
+      // Self-update is limited strictly to the passwordChanged flag — nothing else.
+      allow update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passwordChanged']);
+
+      // Super Admin doc cannot be deleted.
+      allow delete: if isAdmin() && !isSuperAdminDoc(resource.data);
+    }
+
+    // ---------- subscriptions ----------
+    // All writes go through Cloud Functions (extendSubscription, createUserAccount,
+    // deleteUserAccount). The Admin SDK bypasses these rules.
+    match /subscriptions/{familyId} {
+      allow read: if request.auth != null
+        && (isAdmin() || isDoctor() || (isUser() && request.auth.uid == familyId));
+      allow write: if false;
+    }
+
+    // ---------- familyMembers ----------
+    match /familyMembers/{memberId} {
+      allow read: if request.auth != null
+        && (isAdmin() || isDoctor()
+            || (isUser() && resource.data.familyId == request.auth.uid));
+
+      allow create: if isAdmin() || isDoctor();
+
+      // Doctors and admins may update most fields. Users may update ONLY the
+      // `pin` and `pinChanged` fields on their own family's members (this is
+      // how PIN changes work).
+      allow update: if isAdmin() || isDoctor()
+        || (
+          isUser()
+          && resource.data.familyId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pin','pinChanged'])
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- consultations ----------
+    match /consultations/{consultationId} {
+      allow read: if request.auth != null
+        && (isAdmin() || isDoctor()
+            || (isUser() && resource.data.familyId == request.auth.uid));
+
+      allow create: if isDoctor();
+      // No edits post-submit in beta.
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- audit logs ----------
+    // Written ONLY by Cloud Functions via the Admin SDK. Clients can never write.
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}

@@ -1,0 +1,29 @@
+# deps
+node_modules
+functions/node_modules
+
+# build
+.next
+out
+dist
+functions/lib
+
+# env
+.env
+.env.local
+.env*.local
+.firebase
+firebase-debug.log
+firestore-debug.log
+
+# secrets
+service-account.json
+*.key.json
+
+# test
+coverage
+
+# editor
+.vscode
+.idea
+.DS_Store
